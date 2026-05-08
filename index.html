@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MedHub HQ | Logistics v36</title>
+    <style>
+        :root {
+            --sidebar: #1a252f; --primary: #3498db; --success: #2ecc71;
+            --warning: #f1c40f; --danger: #e74c3c; --light: #f4f7f6;
+        }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--light); display: flex; }
+        .sidebar { width: 260px; background: var(--sidebar); color: white; height: 100vh; position: fixed; padding: 25px; box-sizing: border-box; z-index: 100;}
+        .sidebar h2 { color: var(--primary); margin-bottom: 30px; border-bottom: 1px solid #34495e; padding-bottom: 10px; }
+        .sidebar li { padding: 12px 15px; cursor: pointer; border-radius: 8px; margin-bottom: 8px; list-style: none; transition: 0.3s; }
+        .sidebar li:hover, .sidebar li.active { background: var(--primary); }
+        .main { margin-left: 260px; padding: 40px; width: calc(100% - 260px); box-sizing: border-box; }
+        .section { display: none; }
+        .section.active { display: block; }
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid #ddd; padding-bottom: 10px; }
+        .search-bar { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #ddd; margin-bottom: 20px; box-shadow: inset 0 1px 3px rgba(0,0,0,0.1); }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 20px; position: relative;}
+        .btn { padding: 6px 10px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.75rem; transition: 0.2s; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-success { background: var(--success); color: white; }
+        .btn-danger { background: var(--danger); color: white; }
+        table { width: 100%; border-collapse: collapse; background: white; margin-bottom: 15px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; font-size: 0.8rem; }
+        input, select { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; font-size: 0.8rem; margin-bottom: 10px; }
+        .stock-badge { padding: 3px 7px; border-radius: 10px; font-size: 0.7rem; font-weight: bold; color: white; }
+        .alert-input { width: 60px; text-align: center; border: 1px solid #ddd; padding: 4px; border-radius: 4px; margin-bottom: 0; background: #fffde7; }
+        .leave-badge { background: #fee2e2; color: #b91c1c; padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; display: inline-block; margin-top: 5px; }
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); }
+        .modal-content { background: white; margin: 5% auto; padding: 25px; width: 450px; border-radius: 12px; }
+        @media print { .sidebar, .btn, header, .search-bar { display: none !important; } .main { margin-left: 0; width: 100%; } #reports { display: block !important; } }
+    </style>
+</head>
+<body>
+
+<nav class="sidebar">
+    <h2>MedHub HQ</h2>
+    <ul>
+        <li class="active" onclick="showTab('staff')">Staff Directory</li>
+        <li onclick="showTab('performance')">Weekly Scoring</li>
+        <li onclick="showTab('inventory')">Inventory & Stock</li>
+        <li onclick="showTab('linen')">Linen & Laundry</li>
+        <li onclick="showTab('schedule')">Duty Roster</li>
+        <li onclick="showTab('reports')">Final Reports</li>
+    </ul>
+</nav>
+
+<div class="main">
+    <section id="staff" class="section active">
+        <header><h1>Staff Directory</h1><button class="btn btn-primary" onclick="openModal()">+ Register Staff</button></header>
+        <input type="text" class="search-bar" id="staffSearch" placeholder="Search staff by name, profession, or status..." onkeyup="render()">
+        <div id="staffGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px;"></div>
+    </section>
+
+    <section id="inventory" class="section">
+        <header><h1>Inventory Stock Balance</h1><button class="btn btn-primary" onclick="addItem('inv')">+ New Item</button></header>
+        <input type="text" class="search-bar" id="invSearch" placeholder="Search inventory items..." onkeyup="render()">
+        <div class="card">
+            <table>
+                <thead><tr><th>Item Name</th><th>Opening</th><th>Stock In</th><th>Stock Out</th><th>Current</th><th>Min Alert</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody id="inventoryBody"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section id="linen" class="section">
+        <header><h1>Linen & Laundry</h1><button class="btn btn-primary" onclick="addItem('linen')">+ New Batch</button></header>
+        <input type="text" class="search-bar" id="linenSearch" placeholder="Search linen by type or batch ID..." onkeyup="render()">
+        <div class="card">
+            <table>
+                <thead><tr><th>Linen Type</th><th>Batch ID</th><th>Opening</th><th>Current</th><th>Stage</th><th>Quality</th><th>Action</th></tr></thead>
+                <tbody id="linenBody"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section id="performance" class="section">
+        <header><h1>Weekly Performance Scoring</h1></header>
+        <div class="card">
+            <select id="evalStaffSelect" onchange="loadParams()"></select>
+            <div id="scoreFields" style="display:none; margin-top:20px;">
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:30px;">
+                    <div><h4 style="color:var(--primary); margin-top:0;">Major Performance (60%)</h4><div id="majorInputs"></div></div>
+                    <div><h4 style="color:var(--success); margin-top:0;">Behavioral (40%)</h4><div id="behavInputs"></div></div>
+                </div>
+                <button class="btn btn-primary" style="width:100%; margin-top:25px; padding:12px;" onclick="saveScore()">Submit Score</button>
+            </div>
+        </div>
+    </section>
+
+    <section id="schedule" class="section">
+        <header><h1>Duty Roster</h1></header>
+        <div class="card">
+            <table>
+                <thead><tr><th>Name</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th></tr></thead>
+                <tbody id="scheduleBody"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section id="reports" class="section">
+        <header><h1>Institutional Performance Summary</h1><button class="btn btn-danger" onclick="window.print()">🖨️ Print Report</button></header>
+        <div class="card" style="overflow-x:auto;">
+            <table><thead><tr id="reportHeader"></tr></thead><tbody id="finalTableBody"></tbody></table>
+        </div>
+    </section>
+</div>
+
+<div id="staffModal" class="modal">
+    <div class="modal-content">
+        <h3 id="modalTitle">Employee Profile</h3>
+        <form id="staffForm">
+            <input type="hidden" id="editId">
+            <label>Full Name</label><input type="text" id="s_name" required>
+            <label>Gender</label><select id="s_gender" onchange="filterLeaveByGender()"><option value="Male">Male</option><option value="Female">Female</option></select>
+            <label>Profession</label><select id="s_prof"><option>BSc Nurse</option><option>Clinical Nurse</option><option>Non-Clinical Staff</option></select>
+            <label>Work Status</label>
+            <select id="s_status">
+                <option value="Active">Active</option><option value="Annual Leave">Annual Leave</option>
+                <option value="Sick Leave">Sick Leave</option><option value="Maternal Leave" id="opt_mat">Maternal Leave</option>
+                <option value="Paternal Leave" id="opt_pat">Paternal Leave</option>
+            </select>
+            <div style="display:flex; gap:10px;">
+                <div style="flex:1;"><label>Leave Start</label><input type="date" id="s_lstart"></div>
+                <div style="flex:1;"><label>Leave End</label><input type="date" id="s_lend"></div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%; margin-top:15px;">Save Profile</button>
+            <button type="button" class="btn" style="width:100%; margin-top:5px;" onclick="closeModal()">Cancel</button>
+        </form>
+    </div>
+</div>
+
+<script>
+    let db = JSON.parse(localStorage.getItem('medhub_v36')) || { staff: [], inventory: [], linen: [] };
+
+    // Evaluation Data
+    const BScMajor = [{n:"Laundry Plan",w:11},{n:"Quality Control",w:10},{n:"Laundry Monitoring",w:7},{n:"Supply Control",w:7},{n:"Inventory Audit",w:6},{n:"Reporting",w:5},{n:"Condemnation",w:4},{n:"Staff Support",w:4},{n:"Safety/Hygiene",w:3},{n:"Lead Orders",w:3}];
+    const ClinMajor = [{n:"Needs Study",w:12},{n:"Quality Control",w:10},{n:"Infection Control",w:8},{n:"Unit Rounds",w:6},{n:"Asset Mgmt",w:6},{n:"HMIS Record",w:5},{n:"Tech Support",w:5},{n:"Condemnation",w:5},{n:"Case Team Link",w:3}];
+    const NonClinMajor = [{n:"Supply Prep",w:7},{n:"Wash/Clean",w:6},{n:"Chemical Use",w:5},{n:"Handling",w:5},{n:"Machine Care",w:6},{n:"Safety/PPE",w:6},{n:"Mending",w:5},{n:"Stock Transfer",w:5},{n:"Hygiene",w:3},{n:"Registry",w:3},{n:"Report",w:3},{n:"Innovation",w:3},{n:"Admin",w:3}];
+    const SharedBehav = [{n:"Anti-Corruption",w:10},{n:"Skill Upgrade",w:8},{n:"Customer Respect",w:6},{n:"Support Staff",w:6},{n:"Digital Tech",w:6},{n:"Feedback",w:4}];
+
+    function save() { localStorage.setItem('medhub_v36', JSON.stringify(db)); render(); }
+    function showTab(id) { document.querySelectorAll('.section').forEach(s => s.classList.remove('active')); document.getElementById(id).classList.add('active'); render(); }
+
+    // --- STAFF LOGIC ---
+    function filterLeaveByGender() {
+        const gender = document.getElementById('s_gender').value;
+        document.getElementById('opt_mat').disabled = (gender !== 'Female');
+        document.getElementById('opt_pat').disabled = (gender !== 'Male');
+    }
+
+    function openModal(id = null) {
+        document.getElementById('staffForm').reset();
+        document.getElementById('editId').value = id || "";
+        if(id) {
+            const s = db.staff.find(x => x.id == id);
+            document.getElementById('s_name').value = s.name;
+            document.getElementById('s_gender').value = s.gender;
+            document.getElementById('s_prof').value = s.prof;
+            document.getElementById('s_status').value = s.status;
+            document.getElementById('s_lstart').value = s.lstart || "";
+            document.getElementById('s_lend').value = s.lend || "";
+        }
+        filterLeaveByGender();
+        document.getElementById('staffModal').style.display = 'block';
+    }
+
+    function closeModal() { document.getElementById('staffModal').style.display = 'none'; }
+
+    document.getElementById('staffForm').onsubmit = function(e) {
+        e.preventDefault();
+        const id = document.getElementById('editId').value;
+        const staffObj = {
+            id: id ? parseInt(id) : Date.now(),
+            name: document.getElementById('s_name').value,
+            gender: document.getElementById('s_gender').value,
+            prof: document.getElementById('s_prof').value,
+            status: document.getElementById('s_status').value,
+            lstart: document.getElementById('s_lstart').value,
+            lend: document.getElementById('s_lend').value,
+            scores: id ? db.staff.find(x => x.id == id).scores : [],
+            schedule: id ? db.staff.find(x => x.id == id).schedule : Array(7).fill("Day")
+        };
+        if(id) db.staff[db.staff.findIndex(x => x.id == id)] = staffObj;
+        else db.staff.push(staffObj);
+        save(); closeModal();
+    };
+
+    // --- LOGISTICS ---
+    function addItem(type) {
+        const name = prompt("Item Name:"); if(!name) return;
+        const initial = parseInt(prompt("Opening Balance:", "0")) || 0;
+        if(type === 'inv') db.inventory.push({ name, opening: initial, in: 0, out: 0, balance: initial, min: 5 });
+        else db.linen.push({ type: name, id: "B-"+Date.now().toString().slice(-4), opening: initial, balance: initial, in: 0, out: 0, stage: "Received", quality: "Good" });
+        save();
+    }
+
+    function updateStock(idx, type) {
+        const target = type === 'inv' ? db.inventory[idx] : db.linen[idx];
+        const newOp = prompt("Update Opening Balance?", target.opening);
+        if(newOp !== null) target.opening = parseInt(newOp) || 0;
+        target.in = parseInt(prompt("Stock IN:", target.in)) || 0;
+        target.out = parseInt(prompt("Stock OUT:", target.out)) || 0;
+        target.balance = target.opening + target.in - target.out;
+        save();
+    }
+
+    // --- RENDER ---
+    function render() {
+        const sTerm = document.getElementById('staffSearch').value.toLowerCase();
+        const iTerm = document.getElementById('invSearch').value.toLowerCase();
+        const lTerm = document.getElementById('linenSearch').value.toLowerCase();
+
+        // Staff
+        document.getElementById('staffGrid').innerHTML = db.staff.filter(s => 
+            s.name.toLowerCase().includes(sTerm) || s.prof.toLowerCase().includes(sTerm) || s.status.toLowerCase().includes(sTerm)
+        ).map(s => `
+            <div class="card">
+                <div style="display:flex; justify-content:space-between;">
+                    <div><h3>${s.name} <small>(${s.gender[0]})</small></h3><p>${s.prof}</p>
+                    <span class="stock-badge" style="background:${s.status=='Active'?'var(--success)':'var(--warning)'}">${s.status}</span>
+                    ${s.lstart ? `<div class="leave-badge">📅 ${s.lstart} to ${s.lend}</div>` : ''}</div>
+                    <div style="display:flex; gap:5px;"><button class="btn btn-primary" onclick="openModal(${s.id})">Edit</button>
+                    <button class="btn btn-danger" onclick="db.staff=db.staff.filter(x=>x.id!=${s.id}); save()">🗑️</button></div>
+                </div>
+            </div>`).join('');
+
+        // Inventory
+        document.getElementById('inventoryBody').innerHTML = db.inventory.filter(i => i.name.toLowerCase().includes(iTerm)).map((i, idx) => `
+            <tr><td><strong>${i.name}</strong></td><td>${i.opening}</td><td>${i.in}</td><td>${i.out}</td>
+            <td><span class="stock-badge" style="background:${i.balance < i.min ? 'var(--danger)' : 'var(--success)'}">${i.balance}</span></td>
+            <td><input type="number" class="alert-input" value="${i.min}" onchange="db.inventory[${idx}].min=parseInt(this.value); save()"></td>
+            <td style="color:${i.balance < i.min ? 'red' : 'green'}"><strong>${i.balance < i.min ? 'REORDER' : 'OK'}</strong></td>
+            <td><button class="btn btn-success" onclick="updateStock(${idx},'inv')">Update</button></td></tr>`).join('');
+
+        // Linen
+        document.getElementById('linenBody').innerHTML = db.linen.filter(l => l.type.toLowerCase().includes(lTerm) || l.id.toLowerCase().includes(lTerm)).map((l, idx) => `
+            <tr><td>${l.type}</td><td>${l.id}</td><td>${l.opening}</td><td>${l.balance}</td>
+            <td><select onchange="db.linen[${idx}].stage=this.value; save()">${["Received","Wash","Iron","Store"].map(x=>`<option ${l.stage==x?'selected':''}>${x}</option>`).join('')}</select></td>
+            <td><select onchange="db.linen[${idx}].quality=this.value; save()">${["Good","Torn","Stain"].map(x=>`<option ${l.quality==x?'selected':''}>${x}</option>`).join('')}</select></td>
+            <td><button class="btn btn-success" onclick="updateStock(${idx},'linen')">Update</button></td></tr>`).join('');
+
+        // Roster
+        document.getElementById('scheduleBody').innerHTML = db.staff.map((s, idx) => `
+            <tr><td><strong>${s.name}</strong></td>${s.schedule.map((sh, dIdx) => `
+                <td><select onchange="db.staff[${idx}].schedule[${dIdx}]=this.value; save()">
+                <option ${sh=='Day'?'selected':''}>Day</option><option ${sh=='Night'?'selected':''}>Night</option><option ${sh=='Off'?'selected':''}>Off</option></select></td>`).join('')}</tr>`).join('');
+
+        // Dropdown & Reports (Stay unchanged)
+        document.getElementById('evalStaffSelect').innerHTML = `<option value="">Choose Staff...</option>` + db.staff.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+        let head = '<th>Name</th><th>Role</th><th>Avg%</th><th>Rating</th>'; for(let i=1; i<=26; i++) head += `<th>W${i}</th>`;
+        document.getElementById('reportHeader').innerHTML = head;
+        document.getElementById('finalTableBody').innerHTML = db.staff.map(s => {
+            const sum = s.scores.reduce((a, b) => a + b, 0); const avg = s.scores.length > 0 ? (sum / s.scores.length).toFixed(1) : "0.0";
+            let weeks = ''; for(let i=0; i<26; i++) weeks += `<td>${s.scores[i] !== undefined ? s.scores[i] : '-'}</td>`;
+            return `<tr><td><strong>${s.name}</strong></td><td>${s.prof}</td><td>${avg}%</td><td>${avg >= 90 ? 'Excellent' : 'Satisfactory'}</td>${weeks}</tr>`;
+        }).join('');
+    }
+
+    function loadParams() {
+        const id = document.getElementById('evalStaffSelect').value; if(!id) return;
+        const s = db.staff.find(x => x.id == id); document.getElementById('scoreFields').style.display = 'block';
+        const major = s.prof === "BSc Nurse" ? BScMajor : s.prof === "Clinical Nurse" ? ClinMajor : NonClinMajor;
+        document.getElementById('majorInputs').innerHTML = major.map(t => `<div style="margin-bottom:8px;"><label style="font-size:0.7rem">${t.n} (${t.w}%)</label><input type="number" class="sc-m" max="${t.w}" value="${t.w}"></div>`).join('');
+        document.getElementById('behavInputs').innerHTML = SharedBehav.map(t => `<div style="margin-bottom:8px;"><label style="font-size:0.7rem">${t.n} (${t.w}%)</label><input type="number" class="sc-b" max="${t.w}" value="${t.w}"></div>`).join('');
+    }
+
+    function saveScore() {
+        const s = db.staff.find(x => x.id == document.getElementById('evalStaffSelect').value);
+        let total = 0; document.querySelectorAll('.sc-m, .sc-b').forEach(i => total += (parseFloat(i.value) || 0));
+        s.scores.push(total); save(); alert("Score Saved.");
+    }
+
+    window.onload = render;
+</script>
+</body>
+</html>
